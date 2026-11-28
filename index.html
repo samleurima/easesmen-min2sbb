@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="min2sbb.png" />
   <title>e-Asesmen Digital — MIN 2 Seram Bagian Barat</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Scheherazade+New:wght@400;700&display=swap" rel="stylesheet" />
   <style>
@@ -71,7 +71,7 @@
     // ================= 1. KONFIGURASI SUPABASE ONLINE =================
     const SUPABASE_URL = "https://fydqswjizpuxknhcdysc.supabase.co";
     const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRueGJ4Y3lnamp1aGxzaWFjc21vIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU1MzE1NjQsImV4cCI6MjExMTEwNzU2NH0.txbYr3H7aK_XB7IQXXnshn-IYz6WUqD0Zj0QDUYg8RQ";
-    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const db = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
 
     const PIN_GURU = "2026";
     const MAX_PELANGGARAN = 3;
