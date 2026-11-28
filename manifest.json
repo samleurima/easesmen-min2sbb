@@ -1,0 +1,22 @@
+{
+  "name": "e-Asesmen MIN 2 SBB",
+  "short_name": "e-Asesmen",
+  "description": "Sistem Asesmen Digital MIN 2 Seram Bagian Barat",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#047857",
+  "theme_color": "#047857",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "min2sbb.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "min2sbb.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
