@@ -72,7 +72,183 @@
     // ================= 1. KONFIGURASI SUPABASE ONLINE =================
     const SUPABASE_URL = "https://tnxbxcygjjuhlsiacsmo.supabase.co";
     const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRueGJ4Y3lnamp1aGxzaWFjc21vIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU1MzE1NjQsImV4cCI6MjExMTEwNzU2NH0.txbYr3H7aK_XB7IQXXnshn-IYz6WUqD0Zj0QDUYg8RQ";
-    const db = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+    // ============================================================================
+// DETEKSI OTOMATIS MODE SERVER LOKAL (OFFLINE WI-FI / LAN MADRASAH)
+// ============================================================================
+const IS_SERVER_LOKAL = ["localhost", "127.0.0.1"].includes(window.location.hostname)
+  || /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(window.location.hostname);
+
+function buatClientDbLokal() {
+  const apiLocal = async (aksi, tabel, payload = null, filter = null, opsi = null) => {
+    try {
+      const res = await fetch("/api/db", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ aksi, tabel, payload, filter, opsi })
+      });
+      return await res.json();
+    } catch (e) {
+      return { data: null, error: { message: "Gagal terhubung ke laptop proktor: " + e.message } };
+    }
+  };
+
+  return {
+    from(tabel) {
+      let stateQuery = { aksi: "select", filter: {}, opsi: {}, payload: null };
+      const builder = {
+        select() { return builder; },
+        order(kolom, opt) { stateQuery.opsi.order = { kolom, asc: opt?.ascending !== false }; return builder; },
+        eq(kolom, nilai) { stateQuery.filter[kolom] = nilai; return builder; },
+        in(kolom, daftar) { stateQuery.filter[kolom + "__in"] = daftar; return builder; },
+        maybeSingle() { stateQuery.opsi.single = true; return builder; },
+        single() { stateQuery.opsi.single = true; return builder; },
+        insert(data) { stateQuery.aksi = "insert"; stateQuery.payload = data; return builder; },
+        update(data) { stateQuery.aksi = "update"; stateQuery.payload = data; return builder; },
+        upsert(data, opt) { stateQuery.aksi = "upsert"; stateQuery.payload = data; stateQuery.opsi.onConflict = opt?.onConflict; return builder; },
+        delete() { stateQuery.aksi = "delete"; return builder; },
+        then(resolve, reject) {
+          apiLocal(stateQuery.aksi, tabel, stateQuery.payload, stateQuery.filter, stateQuery.opsi).then(resolve, reject);
+        }
+      };
+      return builder;
+    }
+  };
+}
+
+const db = IS_SERVER_LOKAL
+  ? buatClientDbLokal()
+  : (window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null);
+
+// ============================================================================
+// FITUR EKSPOR & IMPOR PAKET DATA SERVER LOKAL (1-KLIK TANPA KERJA BERULANG)
+// ============================================================================
+function eksporPaketServerLokal() {
+  const paket = {
+    aplikasi: "e-Asesmen MIN 2 SBB",
+    dieksport_pada: new Date().toISOString(),
+    bank_soal: bankSoal || [],
+    siswa: daftarSiswa || [],
+    pengaturan_mapel: daftarPengaturanMapel || [],
+    akun_guru: daftarAkunGuru || [],
+    rekap_nilai: rekapNilai || []
+  };
+  const blob = new Blob([JSON.stringify(paket, null, 2)], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "database-lokal-min2sbb.json";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  alert(
+    "✅ Paket Server Lokal berhasil diunduh!\n\n" +
+    "File: database-lokal-min2sbb.json\n" +
+    `Isi: ${paket.bank_soal.length} Soal, ${paket.siswa.length} Siswa, ${paket.pengaturan_mapel.length} Mapel.\n\n` +
+    "Langkah selanjutnya: Salin file ini ke dalam folder Server Lokal di Laptop Proktor (timpa jika sudah ada), lalu jalankan JALANKAN-SERVER.bat."
+  );
+}
+
+function picuImporPaketServerLokal() {
+  let input = document.getElementById("input-impor-paket-lokal");
+  if (!input) {
+    input = document.createElement("input");
+    input.type = "file";
+    input.id = "input-impor-paket-lokal";
+    input.accept = ".json,application/json";
+    input.style.display = "none";
+    input.onchange = async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const teks = await file.text();
+        const paket = JSON.parse(teks);
+        if (!Array.isArray(paket.bank_soal) || !Array.isArray(paket.siswa)) {
+          throw new Error("Format file bukan paket database-lokal-min2sbb.json yang valid.");
+        }
+        if (!confirm(
+          `Impor paket data berikut ke ${IS_SERVER_LOKAL ? "Server Lokal Proktor" : "Server Cloud Online"}?\n\n` +
+          `• Bank Soal: ${paket.bank_soal.length} butir\n` +
+          `• Data Siswa: ${paket.siswa.length} peserta\n` +
+          `• Pengaturan Mapel: ${(paket.pengaturan_mapel || []).length} mapel\n` +
+          `• Akun Guru: ${(paket.akun_guru || []).length} akun`
+        )) {
+          input.value = "";
+          return;
+        }
+
+        state.loading = true;
+        state.pesanLoading = "Mengimpor paket soal & peserta ke server...";
+        render();
+
+        if (IS_SERVER_LOKAL) {
+          const res = await fetch("/api/impor-paket", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(paket)
+          });
+          const hasil = await res.json();
+          if (hasil.error) throw new Error(hasil.error);
+        } else {
+          if (paket.bank_soal.length) await db.from("bank_soal").upsert(paket.bank_soal, { onConflict: "id" });
+          if (paket.siswa.length) await db.from("siswa").upsert(paket.siswa, { onConflict: "id" });
+          if ((paket.pengaturan_mapel || []).length) await db.from("pengaturan_mapel").upsert(paket.pengaturan_mapel, { onConflict: "mapel" });
+          if ((paket.akun_guru || []).length) await db.from("akun_guru").upsert(paket.akun_guru, { onConflict: "id" });
+        }
+
+        await muatSemuaData("Memuat ulang data hasil impor...");
+        alert("✅ Alhamdulillah! Seluruh soal, data siswa, dan pengaturan mapel berhasil diimpor.");
+      } catch (err) {
+        state.loading = false;
+        render();
+        alert("❌ Gagal mengimpor file: " + err.message);
+      } finally {
+        input.value = "";
+      }
+    };
+    document.body.appendChild(input);
+  }
+  input.click();
+}
+
+// Sisipkan Bilah Alat Server Lokal Otomatis di Dashboard Guru & Lencana Mode Lokal
+setInterval(() => {
+  const app = document.getElementById("app");
+  if (!app) return;
+
+  // 1. Tampilkan bilah Ekspor/Impor Paket Lokal saat berada di Dashboard Guru
+  if (typeof state !== "undefined" && state.halaman === "dashboard_guru") {
+    if (!document.getElementById("bar-server-lokal-guru")) {
+      const bar = document.createElement("div");
+      bar.id = "bar-server-lokal-guru";
+      bar.className = "mx-4 mt-3 mb-1 p-3 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs " +
+        (IS_SERVER_LOKAL
+          ? "bg-amber-50 border-amber-300 text-amber-950"
+          : "bg-emerald-50 border-emerald-200 text-emerald-950");
+      bar.innerHTML = `
+        <div class="flex items-center gap-2">
+          <span class="text-base">${IS_SERVER_LOKAL ? "🏫" : "☁️"}</span>
+          <div>
+            <p class="font-extrabold">${IS_SERVER_LOKAL ? "MODE SERVER LOKAL AKTIF (100% OFFLINE WI-FI)" : "MODE SERVER CLOUD ONLINE"}</p>
+            <p class="text-[11px] opacity-80">${IS_SERVER_LOKAL
+              ? "Data tersimpan di Laptop Proktor. Gunakan tombol di samping untuk muat soal atau cadangkan nilai."
+              : "Siap ujian tanpa internet di madrasah? Unduh paket soal & siswa untuk Laptop Proktor:"}</p>
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="eksporPaketServerLokal()" class="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-[11px] shadow-sm transition">
+            📦 Unduh Paket Lokal (.json)
+          </button>
+          <button onclick="picuImporPaketServerLokal()" class="px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-bold text-[11px] shadow-sm transition">
+            📥 Impor Paket Lokal
+          </button>
+        </div>
+      `;
+      const target = app.firstElementChild || app;
+      target.insertBefore(bar, target.children[1] || target.firstChild);
+    }
+  }
+}, 400);
 
     const PIN_GURU = "2026";
     const MAX_PELANGGARAN = 3;
