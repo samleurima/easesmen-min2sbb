@@ -215,7 +215,12 @@ function picuImporPaketServerLokal() {
 setInterval(() => {
   const app = document.getElementById("app");
   if (!app) return;
-
+// Sesuaikan lebar wadah otomatis: melebar di Laptop saat Dashboard Guru, ramping saat HP/Siswa
+    if (typeof state !== "undefined" && state.halaman === "dashboard_guru") {
+      app.classList.add("mode-proktor-desktop");
+    } else {
+      app.classList.remove("mode-proktor-desktop");
+    }
   // 1. Tampilkan bilah Ekspor/Impor Paket Lokal saat berada di Dashboard Guru
   if (typeof state !== "undefined" && state.halaman === "dashboard_guru") {
     if (!document.getElementById("bar-server-lokal-guru")) {
