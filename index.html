@@ -60,6 +60,15 @@
       #area-cetak-dokumen { display: block !important; width: 100%; }
       .kartu-peserta, .butir-naskah { break-inside: avoid; page-break-inside: avoid; }
       .halaman-baru { break-before: page; page-break-before: always; }
+    }// Sesuaikan lebar wadah otomatis: melebar di Laptop saat Dashboard Guru, ramping saat HP/Siswa
+    if (typeof state !== "undefined" && state.halaman === "dashboard_guru" && window.innerWidth >= 768) {
+      app.classList.add("mode-proktor-desktop");
+      app.style.maxWidth = "min(96vw, 1440px)";
+      app.style.width = "96vw";
+    } else {
+      app.classList.remove("mode-proktor-desktop");
+      app.style.maxWidth = "";
+      app.style.width = "";
     }
   </style>
 </head>
